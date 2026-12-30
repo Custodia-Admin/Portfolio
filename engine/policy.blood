@@ -1,0 +1,62 @@
+namespace portfolio
+
+// The rules behind the page. The hero calls `allowed`. The policy figure calls `judge`.
+
+/// One bit per purpose, in both the person's preferences and the published policy.
+pub fn has(bits: u32, purpose: u32) -> bool {
+    if purpose >= 4 { return false }
+    (bits >> purpose) & 1 == 1
+}
+
+/// Data may be used for a purpose only if the policy permits it and the person agreed.
+pub fn allowed(prefs: u32, policy: u32, purpose: u32) -> bool {
+    has(policy, purpose) && has(prefs, purpose)
+}
+
+/// Where a build job goes: 1 own servers, 2 first cloud, 3 second cloud, 0 wait.
+pub fn place(own_free: u32, first_free: u32, second_free: u32, spent: u32, cap: u32) -> u32 {
+    if own_free > 0 { return 1 }
+    if spent >= cap { return 0 }
+    if first_free > 0 { return 2 }
+    if second_free > 0 { return 3 }
+    0
+}
+
+/// What the made-up sports app wants to do.
+pub const NEWS: u32 = 0
+pub const BETTING: u32 = 1
+pub const ADS: u32 = 2
+pub const TRAINING: u32 = 3
+
+/// What a person answered.
+pub const UNANSWERED: u32 = 0
+pub const YES: u32 = 1
+pub const NO: u32 = 2
+
+/// Why the answer is what it is. Only the first two let the use go ahead.
+pub const AGREED: u32 = 1
+pub const REGION_DEFAULT: u32 = 2
+pub const SAID_NO: u32 = 3
+pub const NOT_ANSWERED: u32 = 4
+pub const UNDER_AGE: u32 = 5
+pub const SELF_EXCLUDED: u32 = 6
+pub const OTHER_TOPIC: u32 = 7
+
+/// Protections come first, so a yes can never outrank them. Then the person's own choices, then the region's default.
+@export("judge")
+pub fn judge(purpose: u32, choice: u32, age: u32, in_us: u32, excluded: u32, follows: u32) -> u32 {
+    if purpose == BETTING && excluded == 1 { return SELF_EXCLUDED }
+    if purpose != NEWS && age < 18 { return UNDER_AGE }
+    if choice == NO { return SAID_NO }
+    if choice == UNANSWERED {
+        if purpose == ADS && in_us == 1 { return REGION_DEFAULT }
+        return NOT_ANSWERED
+    }
+    if purpose == NEWS && follows == 0 { return OTHER_TOPIC }
+    AGREED
+}
+
+@export("place")
+pub fn place_c(own_free: u32, first_free: u32, second_free: u32, spent: u32, cap: u32) -> u32 {
+    place(own_free, first_free, second_free, spent, cap)
+}

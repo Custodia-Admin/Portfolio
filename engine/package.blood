@@ -1,0 +1,5 @@
+Package {
+    name: "portfolio"
+    version: "0.1.0"
+    ffi: Ffi { symbols: ["judge", "place", "flow_init", "flow_step", "flow_nearest"] }
+}

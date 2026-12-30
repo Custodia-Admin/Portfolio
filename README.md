@@ -1,45 +1,24 @@
-# Federico Brooks - Product Portfolio
+# Federico Brooks portfolio
 
-This repository powers my public product portfolio.
+https://custodia-admin.github.io/Portfolio/
 
-**Live site:** https://custodia-admin.github.io/Portfolio/
+A static page with no framework, trackers or third-party requests. GitHub Pages serves `main` as it is, so merging publishes.
 
-## Positioning
+- `index.html`, `assets/site.css`: content and design
+- `assets/site.js`: drawing and input, plus three WebMCP tools for browsers that support them
+- `engine/`: the data-use policies, the particle flow and the job scheduler, written in [Blood](https://blood-lang.org)
+- `assets/portfolio.wasm`: the compiled engine (about 7 KB)
 
-I work at the intersection of:
+## Run it
 
-- enterprise AI and agentic workflows
-- data platforms and native applications
-- governance, privacy, and enterprise controls
-- APIs, integrations, and platform ecosystems
-- 0-to-1 product development, commercialization, and scale
+    python3 -m http.server 8123
 
-Current role: Director of Product at Transcend, leading a $20M+ ARR governance portfolio.
+## Rebuild the engine
 
-## Selected work highlighted on the site
+Only needed after changing `engine/`. Needs Blood 0.0.26, Clang and `wasm-ld`. Set `BLOOD_WASM_LD` if `wasm-ld` is not on your PATH.
 
-- **Transcend Snowflake Native App** - native data-layer governance using Row Access Policies and masking
-- **Preference Management** - 0-to-1 product that became Transcend's fastest-growing line
-- **Global DSR and identity workflows** - consolidated 71 team processes into one asynchronous system at LiveRamp
-- **Custodia Sentinel** - self-managed private AI and RAG for sensitive data
-- **Pagebolt** - web-capture and agent-visibility API
+    ./engine/build.sh
 
-## Technical approach
+The sports app, its people and its policies are invented. The build system example is simplified and sped up.
 
-The portfolio is intentionally a lightweight static site:
-
-- no frontend framework
-- no runtime JavaScript dependencies
-- no external icon/font libraries
-- responsive CSS
-- semantic HTML and keyboard focus states
-- reduced-motion support
-- SEO/social metadata and Person structured data
-
-That keeps the page fast, portable, and easy to host on GitHub Pages.
-
-## Contact
-
-- LinkedIn: https://www.linkedin.com/in/federico-brooks
-- Email: federico.alan.brooks@gmail.com
-- Custodia: https://custodia-privacy.com
+Fonts: Instrument Sans and JetBrains Mono, both under the SIL Open Font License.

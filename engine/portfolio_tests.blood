@@ -1,0 +1,93 @@
+namespace portfolio
+
+test "every combination needs both yeses" {
+    for prefs in 0..16 {
+        for policy in 0..16 {
+            for purpose in 0..6 {
+                let both = prefs.to_u32() & policy.to_u32()
+                let expected = purpose < 4 && (both >> purpose.to_u32()) & 1 == 1
+                assert allowed(prefs.to_u32(), policy.to_u32(), purpose.to_u32()) == expected
+            }
+        }
+    }
+}
+
+/// How many particles sit past the gate without both yeses.
+priv fn wrongly_passed(data: [f32], policy: u32) -> u64 {
+    let wrong: u64 = 0
+    for i in 0..data.len() / STRIDE {
+        let at = i * STRIDE
+        if data[at + 4] == PASSED && !allowed(data[at + 6].to_u32(), policy, data[at + 5].to_u32()) { wrong += 1 }
+    }
+    wrong
+}
+
+test "no particle passes the gate without both yeses" (seed: u64, mut random: std.Tape) {
+    let data = Vec.filled<f32>(64 * STRIDE, 0.0)
+    let counts = Vec.filled<u32>(8, 0)
+    let policy = random.pick(16).to_u32()
+    flow_init(mut data, 900.0, 400.0)
+    let wrong: u64 = 0
+    for t in 0..240 {
+        flow_step(mut data, mut counts, 900.0, 400.0, 450.0, 0.05, t.to_f32() * 0.05, policy, 0.0 - 999.0, 0.0 - 999.0, t.to_u32())
+        wrong += wrongly_passed(data, policy)
+    }
+    let decided: u32 = 0
+    for c in counts { decided += c }
+    assert decided > 0
+    assert wrong == 0
+}
+
+test "turned-away particles go back, never through" (seed: u64, mut random: std.Tape) {
+    let data = Vec.filled<f32>(64 * STRIDE, 0.0)
+    let counts = Vec.filled<u32>(8, 0)
+    let policy = random.pick(16).to_u32()
+    flow_init(mut data, 900.0, 400.0)
+    let past: u64 = 0
+    let back: u64 = 0
+    for t in 0..240 {
+        flow_step(mut data, mut counts, 900.0, 400.0, 450.0, 0.03, t.to_f32() * 0.03, policy, 0.0 - 999.0, 0.0 - 999.0, t.to_u32())
+        for i in 0..64 {
+            let at = i * STRIDE
+            if data[at + 4] == STOPPED {
+                if data[at] > 450.0 { past += 1 } else { back += 1 }
+            }
+        }
+    }
+    assert back > 0
+    assert past == 0
+}
+
+test "a yes never beats a protection" {
+    let tried: u64 = 0
+    for age in 13..81 {
+        for us in 0..2 {
+            for choice in 0..3 {
+                for purpose in 0..4 {
+                    let k = purpose.to_u32()
+                    let shielded = judge(k, choice.to_u32(), age.to_u32(), us.to_u32(), 1, 1)
+                    let open = judge(k, choice.to_u32(), age.to_u32(), us.to_u32(), 0, 1)
+                    if k == BETTING { assert shielded == SELF_EXCLUDED }
+                    if k != NEWS && age < 18 { assert open == UNDER_AGE }
+                    if choice == 2 { assert open != AGREED && open != REGION_DEFAULT }
+                    tried += 1
+                }
+            }
+        }
+    }
+    assert tried == 1632
+}
+
+test "build jobs go to the cheapest free machine and stop at the cap" {
+    for own in 0..3 {
+        for first in 0..3 {
+            for second in 0..3 {
+                for spent in 0..5 {
+                    let to = place(own.to_u32(), first.to_u32(), second.to_u32(), spent.to_u32(), 3)
+                    let expected: u32 = if own > 0 { 1 } else if spent >= 3 { 0 } else if first > 0 { 2 } else if second > 0 { 3 } else { 0 }
+                    assert to == expected
+                }
+            }
+        }
+    }
+}

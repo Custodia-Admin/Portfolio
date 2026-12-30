@@ -1,0 +1,177 @@
+namespace portfolio
+
+// The hero's particles. Each one is a request to use one person's data for one purpose.
+// The page owns the memory: STRIDE floats per particle, positions in CSS pixels.
+
+pub const STRIDE: u64 = 8
+const X: u64 = 0
+const Y: u64 = 1
+const VX: u64 = 2
+const VY: u64 = 3
+const STATE: u64 = 4
+const PURPOSE: u64 = 5
+const PREFS: u64 = 6
+const LIFE: u64 = 7
+
+/// Seconds a turned-away particle travels back before it leaves.
+pub const RETURN: f32 = 3.2
+
+/// Waiting for a decision, allowed through, or turned away at the gate.
+pub const WAITING: f32 = 0.0
+pub const PASSED: f32 = 1.0
+pub const STOPPED: f32 = 2.0
+
+/// A small integer hash. It gives each particle stable, repeatable variation.
+@overflow(wrap)
+pub fn scramble(n: u32) -> u32 {
+    let a = (n ^ (n >> 16)) * 0x45d9f3b
+    let b = (a ^ (a >> 16)) * 0x45d9f3b
+    b ^ (b >> 16)
+}
+
+/// A value from 0 up to 1.
+pub fn unit(n: u32) -> f32 {
+    (scramble(n) >> 8).to_f32() / 16777216.0
+}
+
+/// Preferences vary by purpose, so each lane loses a different share.
+@overflow(wrap)
+pub fn person(n: u32) -> u32 {
+    let bits: u32 = 0
+    if unit(n * 7 + 1) < 0.86 { bits = bits | 1 }
+    if unit(n * 7 + 2) < 0.62 { bits = bits | 2 }
+    if unit(n * 7 + 3) < 0.44 { bits = bits | 4 }
+    if unit(n * 7 + 4) < 0.30 { bits = bits | 8 }
+    bits
+}
+
+/// Where a purpose's lane sits, as a share of the stage height.
+pub fn lane_at(purpose: f32) -> f32 { 0.12 + purpose * 0.235 }
+
+@overflow(wrap)
+priv fn enter(mut p: [f32], seed: u32, w: f32, h: f32, spread: bool) {
+    let far = if spread { unit(seed + 11) * 0.44 } else { 0.0 - unit(seed + 11) * 0.10 }
+    p[X] = far * w
+    p[Y] = h * (0.06 + unit(seed + 23) * 0.80)
+    p[VX] = w * (0.075 + unit(seed + 31) * 0.05)
+    p[VY] = 0.0
+    p[STATE] = WAITING
+    p[PURPOSE] = (scramble(seed + 41) % 4).to_f32()
+    p[PREFS] = person(seed).to_f32()
+    p[LIFE] = 0.0
+}
+
+@export("flow_init")
+@overflow(wrap)
+pub fn flow_init(mut data: [f32], w: f32, h: f32) {
+    let n = data.len() / STRIDE
+    for i in 0..n {
+        let at = i * STRIDE
+        enter(mut data[at..at + STRIDE], i.to_u32() * 131 + 17, w, h, true)
+    }
+}
+
+/// Turned-away particles split into two streams, one above the lane and one below.
+pub fn side_of(id: u32) -> f32 { if id % 2 == 0 { 1.0 } else { 0.0 - 1.0 } }
+
+/// The gate asks `allowed` once per particle. A stopped particle never turns back into a passed one.
+pub fn decide(prefs: u32, policy: u32, purpose: u32) -> f32 {
+    if allowed(prefs, policy, purpose) { PASSED } else { STOPPED }
+}
+
+/// The sizes and inputs one frame needs.
+@derive(Copy)
+pub struct Frame {
+    w: f32
+    h: f32
+    gate: f32
+    dt: f32
+    time: f32
+    policy: u32
+    px: f32
+    py: f32
+    tick: u32
+}
+
+@overflow(wrap)
+priv fn advance(mut p: [f32], mut counts: [u32], id: u32, f: Frame) {
+    let w = f.w
+    let h = f.h
+    let gate = f.gate
+    let dt = f.dt
+    let wobble = unit(id * 3 + 5)
+    let purpose = p[PURPOSE]
+    let lane = h * lane_at(purpose)
+    if p[STATE] == WAITING {
+        let near = std.num.clamp<f32>(p[X] / gate, 0.0, 1.0)
+        let pull = near * 7.0
+        let slot = lane + (wobble - 0.5) * h * 0.052
+        let sway = std.f32.sin(f.time * 0.7 + wobble * 6.28 + p[X] * 0.006) * h * 0.030 * (1.0 - near)
+        p[VY] += ((slot - p[Y]) * pull + sway * 2.0 - p[VY] * 2.4) * dt
+        if p[X] >= gate {
+            let k = purpose.to_u32()
+            let verdict = decide(p[PREFS].to_u32(), f.policy, k)
+            p[STATE] = verdict
+            p[LIFE] = 0.0
+            let base = if verdict == PASSED { 0u64 } else { 4u64 }
+            counts[base + k.to_u64()] += 1
+            if verdict == STOPPED {
+                p[X] = gate
+                p[VX] = 0.0 - w * 0.05
+                p[VY] = side_of(id) * h * 0.30
+            }
+        }
+    } else if p[STATE] == PASSED {
+        let slot = lane + (wobble - 0.5) * h * 0.060
+        p[VX] += (w * (0.15 + wobble * 0.08) - p[VX]) * 1.6 * dt
+        p[VY] += ((slot - p[Y]) * 9.0 - p[VY] * 5.0) * dt
+    } else {
+        let edge = lane + side_of(id) * h * (0.064 + wobble * 0.014)
+        p[VX] += (0.0 - w * (0.10 + wobble * 0.04) - p[VX]) * 3.0 * dt
+        p[VY] += ((edge - p[Y]) * 26.0 - p[VY] * 8.0) * dt
+        p[LIFE] += dt
+    }
+    let dx = p[X] - f.px
+    let dy = p[Y] - f.py
+    let d2 = dx * dx + dy * dy
+    if d2 < 8100.0 && d2 > 0.01 && p[STATE] != STOPPED {
+        let push = (1.0 - d2 / 8100.0) * 900.0 * dt / std.f32.sqrt(d2)
+        p[VY] += dy * push
+        p[Y] += dy * push * 0.04
+    }
+    p[X] += p[VX] * dt
+    p[Y] += p[VY] * dt
+    if p[X] > w + 12.0 || p[LIFE] > RETURN {
+        enter(mut p, scramble(id * 977 + f.tick), w, h, false)
+    }
+}
+
+@export("flow_step")
+pub fn flow_step(
+    mut data: [f32], mut counts: [u32],
+    w: f32, h: f32, gate: f32, dt: f32, time: f32, policy: u32, px: f32, py: f32, tick: u32,
+) {
+    let f = Frame { w: w, h: h, gate: gate, dt: dt, time: time, policy: policy, px: px, py: py, tick: tick }
+    for i in 0..data.len() / STRIDE {
+        let at = i * STRIDE
+        advance(mut data[at..at + STRIDE], mut counts, i.to_u32(), f)
+    }
+}
+
+/// The closest particle to a point, or the particle count when none is within reach.
+@export("flow_nearest")
+pub fn flow_nearest(data: [f32], x: f32, y: f32, reach: f32) -> u32 {
+    let n = data.len() / STRIDE
+    let best = n
+    let best_d = reach * reach
+    for i in 0..n {
+        let dx = data[i * STRIDE + X] - x
+        let dy = data[i * STRIDE + Y] - y
+        let d = dx * dx + dy * dy
+        if d < best_d {
+            best_d = d
+            best = i
+        }
+    }
+    best.to_u32()
+}
