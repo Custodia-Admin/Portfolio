@@ -1,6 +1,6 @@
 # Federico Brooks portfolio
 
-https://custodia-admin.github.io/Portfolio/
+https://custodia-admin.github.io/Portfolio/ · [GitHub profile](https://github.com/Custodia-Admin)
 
 A static page with no framework, trackers or third-party requests. GitHub Pages serves `main` as it is, so merging publishes.
 
